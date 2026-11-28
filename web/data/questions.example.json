@@ -1,0 +1,43 @@
+{
+  "questions": [
+    {
+      "id": 1,
+      "section": 1,
+      "prompt": "What does the woman think the weather will be like?",
+      "options": [
+        { "key": "A", "text": "Sunny and warm." },
+        { "key": "B", "text": "Rainy and windy." },
+        { "key": "C", "text": "Cloudy but calm." }
+      ],
+      "answer": "B",
+      "anchorSent": "s1_4",
+      "cue": "听下面的录音，回答第一小题"
+    },
+    {
+      "id": 2,
+      "section": 2,
+      "prompt": "Why does the man go to Burger House?",
+      "options": [
+        { "key": "A", "text": "To order a meal." },
+        { "key": "B", "text": "To meet a friend." },
+        { "key": "C", "text": "To get some cash outside." }
+      ],
+      "answer": "C",
+      "anchorSent": "s2_3",
+      "cue": "听下面的录音，回答第二小题"
+    },
+    {
+      "id": 6,
+      "section": 6,
+      "prompt": "What activity do the speakers finally agree on?",
+      "options": [
+        { "key": "A", "text": "Beach volleyball." },
+        { "key": "B", "text": "Hiking in the mountains." },
+        { "key": "C", "text": "Indoor relay races." }
+      ],
+      "answer": "A",
+      "anchorSent": "s6_5",
+      "cue": "听下面的录音，回答第六和第七小题"
+    }
+  ]
+}

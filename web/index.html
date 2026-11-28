@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VocaLine · 声线听力讲评</title>
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{
+  "imports": {
+    "@material/web/": "./vendor/@material/web/",
+    "lit": "./vendor/lit/index.js",
+    "lit/": "./vendor/lit/",
+    "lit-html": "./vendor/lit-html/lit-html.js",
+    "lit-html/": "./vendor/lit-html/",
+    "lit-element/": "./vendor/lit-element/",
+    "@lit/reactive-element": "./vendor/@lit/reactive-element/reactive-element.js",
+    "@lit/reactive-element/": "./vendor/@lit/reactive-element/",
+    "tslib": "./vendor/tslib/tslib.es6.js"
+  }
+}
+</script>
+</head>
+<body>
+
+<!-- Icons come from the vendored Lucide vector library; see icons/sprite.svg. -->
+
+<div class="app">
+  <header class="top-app-bar">
+    <div class="top-app-bar__row">
+      <div class="brand">
+        <div class="brand__mark" aria-hidden="true"><svg class="icon icon--26"><use href="icons/sprite.svg#i-headphones"></use></svg></div>
+        <div class="brand__text">
+          <span class="brand__eyebrow" id="docTitle">VocaLine</span>
+          <div class="brand__title-row">
+            <h1 id="pageTitle">Text 1</h1>
+            <span class="cn-title" id="cnTitle"></span>
+          </div>
+        </div>
+      </div>
+      <div class="top-app-bar__actions">
+        <md-text-button id="importBtn">
+          <svg slot="icon" class="icon"><use href="icons/sprite.svg#i-file-audio"></use></svg>
+          导入音频
+        </md-text-button>
+        <input type="file" id="audioInput" accept="audio/*" hidden>
+        <md-text-button id="importQuestionsBtn">
+          <svg slot="icon" class="icon"><use href="icons/sprite.svg#i-file-text"></use></svg>
+          导入题目
+        </md-text-button>
+        <input type="file" id="questionsInput" accept=".json,.txt,.md,application/json,text/plain" hidden>
+        <md-text-button id="helpBtn">
+          <svg slot="icon" class="icon"><use href="icons/sprite.svg#i-help"></use></svg>
+          图例
+        </md-text-button>
+      </div>
+    </div>
+    <div class="tabs-row">
+      <md-tabs id="sectionTabs" aria-label="听力段落"></md-tabs>
+      <div class="pager">
+        <md-icon-button id="prevBtn" aria-label="上一段" title="上一段">
+          <svg class="icon"><use href="icons/sprite.svg#i-chevron-left"></use></svg>
+        </md-icon-button>
+        <span class="pager__num" id="pageNum">1 / 2</span>
+        <md-icon-button id="nextBtn" aria-label="下一段" title="下一段">
+          <svg class="icon"><use href="icons/sprite.svg#i-chevron-right"></use></svg>
+        </md-icon-button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace" id="workspace">
+    <section class="panel panel--questions" id="questionCol" aria-label="题目">
+      <div class="panel__head">
+        <div class="panel__title"><span class="dot dot--primary"></span>题目</div>
+        <span class="panel__meta" id="questionCount"></span>
+      </div>
+      <div class="panel__body" id="questionList"></div>
+    </section>
+
+    <div class="splitter" id="divider" role="separator" aria-orientation="vertical" aria-label="拖动调整两栏宽度" tabindex="0">
+      <span></span>
+    </div>
+
+    <section class="panel panel--transcript" id="transcriptCol" aria-label="原文">
+      <div class="panel__head">
+        <div class="panel__title"><span class="dot dot--tertiary"></span>原文</div>
+        <span class="panel__meta">点击句子精听 · 双击查词</span>
+      </div>
+      <div class="panel__body transcript-body" id="transcriptBody"></div>
+    </section>
+  </main>
+
+  <footer class="bottom-bar">
+    <div class="player">
+      <md-filled-tonal-icon-button id="playBtn" aria-label="播放" title="播放 / 暂停（空格）">
+        <svg class="icon icon--28"><use href="icons/sprite.svg#i-play"></use></svg>
+      </md-filled-tonal-icon-button>
+      <span class="time" id="curTime">0:00</span>
+      <md-slider id="seekSlider" min="0" max="100" value="0" step="0.1" aria-label="播放进度"></md-slider>
+      <span class="time" id="durTime">0:00</span>
+      <md-outlined-select id="speedSel" class="speed-select" label="倍速" value="1">
+        <md-select-option value="0.5"><div slot="headline">0.5×</div></md-select-option>
+        <md-select-option value="0.75"><div slot="headline">0.75×</div></md-select-option>
+        <md-select-option value="1" selected><div slot="headline">1.0×</div></md-select-option>
+        <md-select-option value="1.25"><div slot="headline">1.25×</div></md-select-option>
+        <md-select-option value="1.5"><div slot="headline">1.5×</div></md-select-option>
+        <md-select-option value="2"><div slot="headline">2.0×</div></md-select-option>
+      </md-outlined-select>
+      <md-icon-button id="muteBtn" aria-label="静音" title="静音">
+        <svg class="icon"><use href="icons/sprite.svg#i-volume"></use></svg>
+      </md-icon-button>
+    </div>
+
+    <div class="toolbar">
+      <div class="toolbar__group">
+        <md-filter-chip id="transcriptToggle" label="隐藏原文" selected></md-filter-chip>
+        <md-filter-chip id="onlyTranscriptBtn" label="只看原文"></md-filter-chip>
+        <md-filter-chip id="blankBtn" label="挖空" selected></md-filter-chip>
+        <md-text-button id="revealAllBtn">
+          <svg slot="icon" class="icon"><use href="icons/sprite.svg#i-bolt"></use></svg>
+          一键全出
+        </md-text-button>
+        <md-text-button id="resetBtn">
+          <svg slot="icon" class="icon"><use href="icons/sprite.svg#i-reset"></use></svg>
+          重置
+        </md-text-button>
+        <md-text-button id="segmentBtn" disabled>
+          <svg slot="icon" class="icon"><use href="icons/sprite.svg#i-scissors"></use></svg>
+          分段设置
+        </md-text-button>
+        <md-filter-chip id="followBtn" label="跟随" selected></md-filter-chip>
+        <md-filter-chip id="autoNextBtn" label="自动翻页"></md-filter-chip>
+      </div>
+      <div class="toolbar__group toolbar__group--end">
+        <div class="font-ctl" role="group" aria-label="字号">
+          <md-text-button id="fontMinusBtn" aria-label="缩小字号">A−</md-text-button>
+          <button id="fontLevelBtn" class="font-level" type="button" title="回到 100%">100%</button>
+          <md-text-button id="fontPlusBtn" aria-label="放大字号">A＋</md-text-button>
+        </div>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<audio id="player" preload="metadata"></audio>
+
+<md-dialog id="helpDialog">
+  <div slot="headline">操作图例</div>
+  <div slot="content" class="help-content">
+    <div class="help-grid">
+      <div class="help-item"><svg class="icon help-icon"><use href="icons/sprite.svg#i-headphones"></use></svg><div><b>点击句子</b><p>跳到该句播放，句末自动暂停。</p></div></div>
+      <div class="help-item"><svg class="icon help-icon"><use href="icons/sprite.svg#i-search"></use></svg><div><b>双击单词 / 划选短语</b><p>查看音标、中文释义，以及在原文中的出现位置。</p></div></div>
+      <div class="help-item"><svg class="icon help-icon"><use href="icons/sprite.svg#i-pencil"></use></svg><div><b>点击挖空</b><p>揭示单个答案；工具栏可一键全出或关闭挖空。</p></div></div>
+      <div class="help-item"><svg class="icon help-icon"><use href="icons/sprite.svg#i-audio-lines"></use></svg><div><b>语音标注</b><p>蓝弧＝连读，橙弧＝同化，灰虚线＝失爆，上标＝弱读。</p></div></div>
+      <div class="help-item"><svg class="icon help-icon"><use href="icons/sprite.svg#i-map-pin"></use></svg><div><b>定位原文</b><p>题目右上角按钮跳到答案句并闪烁提示。</p></div></div>
+      <div class="help-item"><svg class="icon help-icon"><use href="icons/sprite.svg#i-target"></use></svg><div><b>跟随</b><p>播放时原文和题目自动滚动；手动滚动会暂停 6 秒。</p></div></div>
+      <div class="help-item"><svg class="icon help-icon"><use href="icons/sprite.svg#i-book-open"></use></svg><div><b>自动翻页</b><p>本段播完自动切到下一段并继续播放。</p></div></div>
+      <div class="help-item"><svg class="icon help-icon"><use href="icons/sprite.svg#i-move-horizontal"></use></svg><div><b>拖中间竖条</b><p>调整两栏宽度，字号会随栏宽联动。</p></div></div>
+      <div class="help-item"><svg class="icon help-icon"><use href="icons/sprite.svg#i-file-audio"></use></svg><div><b>导入音频</b><p>本地解码，按静音停顿自动分段，音频不上传。</p></div></div>
+      <div class="help-item"><svg class="icon help-icon"><use href="icons/sprite.svg#i-scissors"></use></svg><div><b>分段设置</b><p>调整静音间隔与灵敏度后重新分段；双击段落填原文。</p></div></div>
+      <div class="help-item"><svg class="icon help-icon"><use href="icons/sprite.svg#i-file-text"></use></svg><div><b>导入题目</b><p>粘贴文本或选 JSON/TXT，题号自动对应各段。</p></div></div>
+      <div class="help-item"><svg class="icon help-icon"><use href="icons/sprite.svg#i-sparkles"></use></svg><div><b>本地转录</b><p>导入音频后可启动 Qwen3-ASR，支持暂停、继续、取消和应用结果。</p></div></div>
+    </div>
+    <div class="help-keys">
+      <b>键盘</b>
+      <span><kbd>空格</kbd> 播放 / 暂停</span>
+      <span><kbd>PgUp</kbd><kbd>PgDn</kbd> 翻段</span>
+      <span><kbd>−</kbd><kbd>=</kbd> 字号</span>
+      <span><kbd>A</kbd> 一键全出</span>
+      <span><kbd>H</kbd> 重置</span>
+      <span><kbd>?</kbd> 图例</span>
+    </div>
+  </div>
+  <div slot="actions">
+    <md-text-button id="helpCloseBtn">知道了</md-text-button>
+  </div>
+</md-dialog>
+
+<md-dialog id="segmentDialog">
+  <div slot="headline">自动分段设置</div>
+  <div slot="content" class="settings-content">
+    <p class="settings-note">分段完全在本地浏览器完成，音频不会上传。调整后点「重新分段」。</p>
+    <label class="settings-field">
+      <span>静音间隔 <b id="silenceValue">400 ms</b></span>
+      <md-slider id="silenceSlider" min="150" max="1200" step="50" value="400" aria-label="静音间隔"></md-slider>
+    </label>
+    <label class="settings-field">
+      <span>分段灵敏度 <b id="sensitivityValue">50%</b></span>
+      <md-slider id="sensitivitySlider" min="0" max="100" step="5" value="50" aria-label="分段灵敏度"></md-slider>
+    </label>
+    <p class="settings-tip">间隔越大、灵敏度越低，分出的段落越长。长于 12 秒的段落会在最安静处再切一刀。</p>
+  </div>
+  <div slot="actions">
+    <md-text-button id="segmentCancelBtn">取消</md-text-button>
+    <md-text-button id="segmentApplyBtn">重新分段</md-text-button>
+  </div>
+</md-dialog>
+
+<md-dialog id="editDialog">
+  <div slot="headline" id="editDialogTitle">编辑段落文本</div>
+  <div slot="content" class="settings-content">
+    <textarea id="editTextarea" class="edit-textarea" rows="4" placeholder="输入或粘贴这一段的原文…"></textarea>
+    <p class="settings-tip">留空会恢复为占位文字。双击段落也可以打开这里。</p>
+  </div>
+  <div slot="actions">
+    <md-text-button id="editCancelBtn">取消</md-text-button>
+    <md-text-button id="editSaveBtn">保存</md-text-button>
+  </div>
+</md-dialog>
+
+<md-dialog id="questionTextDialog">
+  <div slot="headline">导入题目文本</div>
+  <div slot="content" class="settings-content">
+    <textarea id="questionTextarea" class="edit-textarea" rows="11" spellcheck="false" placeholder="1. What is the woman's advice?&#10;A. Write everything down.&#10;B. Focus on the main idea.&#10;C. Record the lecture.&#10;答案：B&#10;&#10;2. When should they review?&#10;A. Today.&#10;B. Tomorrow.&#10;C. In a week.&#10;答案：A"></textarea>
+    <p class="settings-tip">题号支持 <code>1.</code> / <code>1、</code> / <code>(1)</code> / <code>6-7.</code>；选项 <code>A.</code>；答案 <code>答案：B</code>。题号会自动对应到当前音频的 Q1…Q17–20 各段。</p>
+  </div>
+  <div slot="actions">
+    <md-text-button id="questionTextFileBtn">
+      <svg slot="icon" class="icon"><use href="icons/sprite.svg#i-file-text"></use></svg>从文件导入
+    </md-text-button>
+    <md-text-button id="questionTextCancelBtn">取消</md-text-button>
+    <md-text-button id="questionTextImportBtn">导入</md-text-button>
+  </div>
+</md-dialog>
+
+<div id="toast" class="snackbar" role="status" aria-live="polite"></div>
+
+<script src="data/lesson.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
