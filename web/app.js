@@ -56,6 +56,8 @@ const el = {
   fontLevelBtn: $('#fontLevelBtn'),
   fontPlusBtn: $('#fontPlusBtn'),
   helpBtn: $('#helpBtn'),
+  themeBtn: $('#themeBtn'),
+  dropOverlay: $('#dropOverlay'),
   helpDialog: $('#helpDialog'),
   helpCloseBtn: $('#helpCloseBtn'),
   importBtn: $('#importBtn'),
@@ -434,20 +436,62 @@ function matchesSection(question, sec, index) {
 function renderEmpty() {
   currentSec = null;
   currentQuestions = [];
+  document.body.classList.add('is-empty');
   el.docTitle.textContent = (DATA && DATA.meta && DATA.meta.title) || 'VocaLine';
-  el.pageTitle.textContent = '欢迎使用';
-  el.cnTitle.textContent = '';
-  el.cnTitle.style.display = 'none';
+  el.pageTitle.textContent = '声线精听工作台';
+  el.cnTitle.textContent = '离线就绪';
+  el.cnTitle.style.display = '';
   el.pageNum.textContent = '0 / 0';
   el.prevBtn.disabled = true;
   el.nextBtn.disabled = true;
   el.segmentBtn.disabled = true;
-  el.questionCount.textContent = '0 题';
-  el.questionList.innerHTML = '<p class="empty-state">暂无课程数据。点击右上角「导入音频」即可开始精听与本地转写，或运行 tools/build_lesson.py 生成课程。</p>';
-  el.transcriptBody.innerHTML = '<p class="empty-state">导入音频或生成 web/data/lesson.js 后，这里将显示原文。</p>';
+  el.questionCount.textContent = '待导入';
+  el.questionList.innerHTML = `
+    <div class="welcome-card">
+      <div class="welcome-card__badge">
+        <svg class="icon icon--26"><use href="icons/sprite.svg#i-headphones"></use></svg>
+      </div>
+      <h2 class="welcome-card__title">开始你的离线精听课堂</h2>
+      <p class="welcome-card__desc">导入一段本地听力音频即可自动按静音分段，并支持 SenseVoice 本地转写、挖空训练与划词查义。</p>
+      <div class="welcome-card__actions">
+        <button type="button" class="cta-btn cta-btn--primary" data-import-action="import-audio">
+          <svg class="icon"><use href="icons/sprite.svg#i-file-audio"></use></svg>
+          导入本地音频
+        </button>
+        <button type="button" class="cta-btn cta-btn--ghost" data-import-action="import-questions">
+          <svg class="icon"><use href="icons/sprite.svg#i-file-text"></use></svg>
+          导入题目
+        </button>
+      </div>
+      <p class="welcome-card__hint">支持直接将 MP3 / WAV / M4A 拖放到窗口任意位置</p>
+    </div>`;
+  el.transcriptBody.innerHTML = `
+    <div class="welcome-steps">
+      <div class="welcome-step">
+        <span class="welcome-step__num">01</span>
+        <div>
+          <b>本地解码与自动分段</b>
+          <p>浏览器内按音量包络切分句子，音频全程留在本地不上传。</p>
+        </div>
+      </div>
+      <div class="welcome-step">
+        <span class="welcome-step__num">02</span>
+        <div>
+          <b>SenseVoice 本地一键转录</b>
+          <p>导入音频后可随时启动、暂停或取消本地识别，自动生成带时间戳原文与挖空。</p>
+        </div>
+      </div>
+      <div class="welcome-step">
+        <span class="welcome-step__num">03</span>
+        <div>
+          <b>单句精听 · 语音标注 · 查词定位</b>
+          <p>点击任意句子精听，双击单词或划选短语即看音标释义与上下文出现位置。</p>
+        </div>
+      </div>
+    </div>`;
   el.player.removeAttribute('src');
   el.player.load();
-  updatePlayIcon(false);
+  updatePlayIcon();
 }
 
 function renderCurrent() {
@@ -456,6 +500,7 @@ function renderCurrent() {
     renderEmpty();
     return;
   }
+  document.body.classList.remove('is-empty');
   cancelWordClick();
   currentSec = sec;
 
@@ -632,6 +677,7 @@ function loadSectionAudio(sec) {
 
 function updatePlayIcon() {
   const playing = !el.player.paused && !el.player.ended;
+  document.body.classList.toggle('is-playing', playing);
   el.playBtn.innerHTML = `<svg class="icon icon--28"><use href="icons/sprite.svg#i-${playing ? 'pause' : 'play'}"></use></svg>`;
   el.playBtn.setAttribute('aria-label', playing ? '暂停' : '播放');
 }
@@ -2030,12 +2076,64 @@ function bindEvents() {
     const action = event.target.closest('[data-import-action]');
     if (!action) return;
     const name = action.dataset.importAction;
+    if (name === 'import-audio') el.audioInput.click();
+    if (name === 'import-questions') openQuestionTextDialog();
     if (name === 'resegment') openSegmentDialog();
     if (name === 'clear') removeImportedSection();
     if (name === 'asr-start') startAsr();
     if (name === 'asr-pause') controlAsr(asrUi.paused ? 'resume' : 'pause');
     if (name === 'asr-cancel') controlAsr('cancel');
     if (name === 'asr-apply') applyAsrResult();
+  });
+
+  // Theme switcher (Light / Dark)
+  const applyTheme = (mode) => {
+    const dark = mode === 'dark';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    if (el.themeBtn) {
+      el.themeBtn.innerHTML = `<svg class="icon"><use href="icons/sprite.svg#i-${dark ? 'sun' : 'moon'}"></use></svg>`;
+      el.themeBtn.setAttribute('aria-label', dark ? '切换浅色模式' : '切换深色模式');
+      el.themeBtn.title = dark ? '切换为浅色主题' : '切换为深色主题';
+    }
+  };
+  const savedTheme = (() => {
+    try { return localStorage.getItem('vocaline.theme'); } catch { return null; }
+  })();
+  const initialTheme = savedTheme || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  applyTheme(initialTheme);
+  if (el.themeBtn) {
+    el.themeBtn.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+      try { localStorage.setItem('vocaline.theme', next); } catch { /* ignore */ }
+    });
+  }
+
+  // Drag & drop audio anywhere on the window
+  let dragDepth = 0;
+  const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+  window.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth += 1;
+    if (el.dropOverlay) el.dropOverlay.classList.add('show');
+  });
+  window.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!hasFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0 && el.dropOverlay) el.dropOverlay.classList.remove('show');
+  });
+  window.addEventListener('drop', (e) => {
+    dragDepth = 0;
+    if (el.dropOverlay) el.dropOverlay.classList.remove('show');
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    const file = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) openImport(file);
   });
 
   el.segmentBtn.addEventListener('click', openSegmentDialog);

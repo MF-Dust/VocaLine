@@ -258,7 +258,7 @@ class WebAssetIntegrityTests(unittest.TestCase):
         sprite = (web / "icons" / "sprite.svg").read_text(encoding="utf-8")
         defined = set(re.findall(r'id="(i-[^"]+)"', sprite))
         used = set(re.findall(r'sprite\.svg#(i-[a-z0-9-]+)', html + "\n" + app))
-        used |= {"i-play", "i-pause", "i-mute", "i-volume"}
+        used |= {"i-play", "i-pause", "i-mute", "i-volume", "i-sun", "i-moon"}
         self.assertEqual(used - defined, set())
 
     def test_lesson_data_and_audio_exist(self):

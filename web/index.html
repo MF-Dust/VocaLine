@@ -53,6 +53,9 @@
           <svg slot="icon" class="icon"><use href="icons/sprite.svg#i-help"></use></svg>
           图例
         </md-text-button>
+        <md-icon-button id="themeBtn" aria-label="切换深色模式" title="切换浅色 / 深色主题">
+          <svg class="icon"><use href="icons/sprite.svg#i-moon"></use></svg>
+        </md-icon-button>
       </div>
     </div>
     <div class="tabs-row">
@@ -223,6 +226,14 @@
     <md-text-button id="questionTextImportBtn">导入</md-text-button>
   </div>
 </md-dialog>
+
+<div id="dropOverlay" class="drop-overlay" aria-hidden="true">
+  <div class="drop-overlay__card">
+    <div class="drop-overlay__icon"><svg class="icon icon--28"><use href="icons/sprite.svg#i-file-audio"></use></svg></div>
+    <b>松开鼠标导入音频</b>
+    <p>本地浏览器解码与静音分段，不上传任何文件</p>
+  </div>
+</div>
 
 <div id="toast" class="snackbar" role="status" aria-live="polite"></div>
 
