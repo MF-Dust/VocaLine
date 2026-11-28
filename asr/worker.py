@@ -1,7 +1,7 @@
 """Local transcription worker used by tools/serve.py.
 
-Runs Qwen3-ASR segment by segment so the UI can pause (between segments)
-or cancel (process termination) a job. It never plays audio.
+Runs SenseVoice Small INT8 segment by segment so the UI can pause (between
+segments) or cancel (process termination) a job. It never plays audio.
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ def main() -> None:
         if wait_while_paused():
             status(state="cancelled", message="已取消")
             return
-        result = asr.decode(recognizer, samples, 16000 if use_vad else sample_rate, args.language)
+        result = asr.decode(recognizer, samples, 16000 if use_vad else sample_rate)
         if result["text"]:
             segments.append({"start": round(start, 3), "end": round(end, 3), **result})
             text_lines.append(result["text"])

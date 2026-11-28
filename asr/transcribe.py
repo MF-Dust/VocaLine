@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Qwen3-ASR 本地语音转写（sherpa-onnx / ONNX Runtime，CPU 即可）。
+"""SenseVoice Small INT8 本地语音转写（sherpa-onnx / ONNX Runtime，纯 CPU 即可）。
 
 示例:
-    python transcribe.py 录音.wav
-    python transcribe.py 录音.mp3 --language Chinese --hotwords "OpenCode,通义千问"
-    python transcribe.py 某个文件夹 --srt --txt
+    python asr/transcribe.py 录音.wav
+    python asr/transcribe.py 录音.mp3 --language en --srt --txt
+    python asr/transcribe.py 某个文件夹 --srt --txt --output-dir web/data/transcript
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ import soundfile as sf
 
 ROOT = Path(__file__).resolve().parent
 VAD_WINDOW_SIZE = 512
+LANGUAGES = ("", "auto", "zh", "en", "yue", "ja", "ko")
 AUDIO_EXTS = {
     ".wav", ".flac", ".mp3", ".ogg", ".opus", ".m4a", ".aac",
     ".wma", ".aiff", ".aif", ".mp4", ".webm", ".mkv",
@@ -40,33 +41,27 @@ def log(msg: str) -> None:
 # --------------------------------------------------------------------------- #
 def build_recognizer(args: argparse.Namespace) -> sherpa_onnx.OfflineRecognizer:
     model_dir = Path(args.model_dir)
-    tokenizer_dir = Path(args.tokenizer)
     required = {
-        "conv_frontend.onnx": model_dir / "conv_frontend.onnx",
-        "encoder.int8.onnx": model_dir / "encoder.int8.onnx",
-        "decoder.int8.onnx": model_dir / "decoder.int8.onnx",
-        "tokenizer/vocab.json": tokenizer_dir / "vocab.json",
-        "tokenizer/merges.txt": tokenizer_dir / "merges.txt",
+        "model.int8.onnx": model_dir / "model.int8.onnx",
+        "tokens.txt": model_dir / "tokens.txt",
     }
     missing = [str(p) for p in required.values() if not p.is_file()]
     if missing:
         log("缺少模型文件:")
         for p in missing:
             log(f"  - {p}")
-        log("请先运行 asr/download_model.ps1 下载模型。")
+        log("请先运行 python asr/download_model.py 下载 SenseVoice Small INT8 模型。")
         sys.exit(2)
 
-    log("正在加载 Qwen3-ASR 模型…")
+    language = "" if args.language == "auto" else args.language
+    log("正在加载 SenseVoice Small INT8 模型…")
     t0 = time.time()
-    recognizer = sherpa_onnx.OfflineRecognizer.from_qwen3_asr(
-        conv_frontend=str(required["conv_frontend.onnx"]),
-        encoder=str(required["encoder.int8.onnx"]),
-        decoder=str(required["decoder.int8.onnx"]),
-        tokenizer=str(tokenizer_dir),
+    recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
+        model=str(required["model.int8.onnx"]),
+        tokens=str(required["tokens.txt"]),
         num_threads=args.threads,
-        hotwords=args.hotwords,
-        max_total_len=args.max_total_len,
-        max_new_tokens=args.max_new_tokens,
+        use_itn=args.use_itn,
+        language=language,
         provider=args.provider,
         debug=args.debug,
     )
@@ -118,7 +113,7 @@ def load_audio(path: Path) -> tuple[np.ndarray, int]:
     if audio.size == 0:
         raise RuntimeError(f"{path.name} 中没有音频数据")
     peak = float(np.max(np.abs(audio)))
-    if peak > 1.0:  # 有些文件是整数幅度，做个归一化
+    if peak > 1.0:
         audio /= peak
     return audio, sample_rate
 
@@ -150,7 +145,6 @@ def split_with_vad(vad, audio: np.ndarray, sample_rate: int):
                 segments.append((start_sample / 16000.0, end_sample / 16000.0, samples))
             vad.pop()
 
-    # 及时取出分段，避免长录音的待处理队列持续增长。
     for i in range(0, audio16.shape[0], window):
         chunk = audio16[i:i + window]
         if chunk.shape[0] < window:
@@ -182,16 +176,21 @@ def prepare_segments(vad, audio: np.ndarray, sample_rate: int, args):
 # --------------------------------------------------------------------------- #
 # 转写
 # --------------------------------------------------------------------------- #
-def decode(recognizer, audio: np.ndarray, sample_rate: int, language: str) -> dict:
+def _clean_lang(value: str) -> str:
+    value = (value or "").strip()
+    if value.startswith("<|") and value.endswith("|>"):
+        return value[2:-2]
+    return value
+
+
+def decode(recognizer, audio: np.ndarray, sample_rate: int) -> dict:
     stream = recognizer.create_stream()
-    if language:
-        stream.set_option("language", language)
     stream.accept_waveform(sample_rate, audio)
     recognizer.decode_stream(stream)
     result = stream.result
     return {
         "text": result.text.strip(),
-        "lang": getattr(result, "lang", ""),
+        "lang": _clean_lang(getattr(result, "lang", "")),
     }
 
 
@@ -203,7 +202,7 @@ def transcribe_file(recognizer, vad, path: Path, args) -> dict:
     pieces, use_vad = prepare_segments(vad, audio, sample_rate, args)
     segments = []
     for start, end, samples in pieces:
-        r = decode(recognizer, samples, 16000 if use_vad else sample_rate, args.language)
+        r = decode(recognizer, samples, 16000 if use_vad else sample_rate)
         if r["text"]:
             segments.append({"start": start, "end": end, **r})
     text = "\n".join(s["text"] for s in segments)
@@ -259,19 +258,17 @@ def collect_inputs(paths: list[str]) -> list[Path]:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Qwen3-ASR 本地语音转写（sherpa-onnx，CPU）",
+        description="SenseVoice Small INT8 本地语音转写（sherpa-onnx，CPU）",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("inputs", nargs="+", help="音频文件或目录（目录会递归查找）")
     parser.add_argument("--model-dir", default=str(ROOT / "models"), help="ONNX 模型目录")
-    parser.add_argument("--tokenizer", default=str(ROOT / "tokenizer"), help="tokenizer 目录")
     parser.add_argument("--threads", type=int, default=min(2, os.cpu_count() or 2),
-                        help="CPU 线程数；长音频 2 线程通常最快，短音频可用 4")
-    parser.add_argument("--language", default="", help="强制语言，如 Chinese / English；默认自动识别")
-    parser.add_argument("--hotwords", default="", help="热词，英文逗号分隔，如: OpenCode,通义千问")
-    parser.add_argument("--max-new-tokens", type=int, default=512, help="每段最多生成 token 数")
-    parser.add_argument("--max-total-len", type=int, default=768,
-                        help="KV cache 最大长度；30 秒英文段建议 >= 768，避免长句被截断")
+                        help="CPU 线程数")
+    parser.add_argument("--language", default="", choices=LANGUAGES,
+                        help="语言代码：zh / en / yue / ja / ko / auto；默认自动识别")
+    parser.add_argument("--no-itn", dest="use_itn", action="store_false", default=True,
+                        help="关闭逆文本归一化（默认开启，自动添加标点与数字规范化）")
     parser.add_argument("--provider", default="cpu", choices=["cpu", "cuda"], help="执行后端")
     parser.add_argument("--debug", action="store_true", help="打印模型加载调试信息")
 
@@ -282,7 +279,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="音频超过该秒数才使用 VAD（--vad auto 时）")
     parser.add_argument("--vad-threshold", type=float, default=0.5)
     parser.add_argument("--vad-max-speech", type=float, default=30.0,
-                        help="VAD 单段最长秒数；英语长句多，30 秒比 20 秒更完整")
+                        help="VAD 单段最长秒数")
     parser.add_argument("--no-vad", action="store_true", help="等价于 --vad never")
 
     parser.add_argument("--json", action="store_true", help="输出 JSON（每行一个文件）")
@@ -290,14 +287,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--srt", action="store_true", help="在音频旁生成同名 .srt 字幕")
     parser.add_argument("--output-dir", default="", help="配合 --txt/--srt，指定输出目录")
     args = parser.parse_args(argv)
-    for name in ("threads", "max_new_tokens", "max_total_len", "vad_min_duration", "vad_max_speech"):
+    for name in ("threads", "vad_min_duration", "vad_max_speech"):
         value = getattr(args, name)
         if not np.isfinite(value) or value <= 0:
             parser.error(f"--{name.replace('_', '-')} 必须是有限正数")
     if not 0 < args.vad_threshold < 1:
         parser.error("--vad-threshold 必须在 0 和 1 之间")
-    if args.max_new_tokens > args.max_total_len:
-        parser.error("--max-new-tokens 不能大于 --max-total-len")
     return args
 
 

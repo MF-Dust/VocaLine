@@ -8,7 +8,7 @@ Run:
     python tools/serve.py [port] [--mock-asr]
 
 --mock-asr simulates transcription progress and never runs the real model;
-use it for UI testing. The default mode runs the real local Qwen3-ASR worker.
+use it for UI testing. The default mode runs the real local SenseVoice worker.
 """
 
 from __future__ import annotations

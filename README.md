@@ -1,6 +1,6 @@
 # VocaLine · 声线（离线英语听力讲评与本地 ASR）
 
-离线英语听力讲评前端（Material Design 3）与本地 CPU 语音转写（Qwen3-ASR-0.6B int8 / sherpa-onnx）的统一项目。无需 Node/npm、无需构建、不访问 CDN、不依赖外网服务。
+离线英语听力讲评前端（Material Design 3）与本地 CPU 语音转写（SenseVoice Small INT8 / sherpa-onnx）的统一项目。无需 Node/npm、无需构建、不访问 CDN、不依赖外网服务。
 
 ---
 
@@ -19,12 +19,11 @@
 │       ├── lesson.js           # 课程数据（window.LESSON_DATA）
 │       ├── questions.example.txt / .json  # 题目导入格式示例
 │       └── transcript/         # ASR 生成的 SRT 字幕源
-├── asr/                        # 本地 Qwen3-ASR 语音转写模块
+├── asr/                        # 本地 SenseVoice Small INT8 语音转写模块
 │   ├── transcribe.py           # CLI 转写脚本与核心库（VAD / 固定分段）
 │   ├── worker.py               # 供前端调用的可暂停/取消子进程 worker
-│   ├── download_model.ps1      # 从 ModelScope 下载 ONNX 模型（Windows）
-│   ├── models/                 # ONNX 模型目录（按需下载，不入库）
-│   └── tokenizer/              # vocab.json / merges.txt / tokenizer_config.json
+│   ├── download_model.py       # 跨平台下载 SenseVoice Small INT8 模型与可选 Silero VAD
+│   └── models/                 # ONNX 模型目录（model.int8.onnx + tokens.txt，按需下载不入库）
 ├── tools/
 │   ├── serve.py                # 支持 HTTP Range 的静态服务 + 本地 ASR 任务 API
 │   ├── build_lesson.py         # 将 SRT / JSONL 转成 web/data/lesson.js
@@ -64,7 +63,15 @@ python3 -m venv .venv
 # Linux:   ./.venv/bin/pip install -r requirements.txt
 ```
 
-下载 Qwen3-ASR-0.6B int8 ONNX 模型到 `asr/models/`（Windows 可运行 `powershell -ExecutionPolicy Bypass -File asr\download_model.ps1`；模型文件：`conv_frontend.onnx`、`encoder.int8.onnx`、`decoder.int8.onnx`，可选 `silero_vad.onnx`）。
+下载 SenseVoice Small INT8 ONNX 模型（约 228 MB）到 `asr/models/`：
+
+```sh
+python3 asr/download_model.py                  # 默认从 ModelScope 下载
+python3 asr/download_model.py --source mirror  # 或走 hf-mirror 镜像
+python3 asr/download_model.py --source hf      # 或直接从 Hugging Face 下载
+```
+
+模型文件为 `asr/models/model.int8.onnx` 与 `asr/models/tokens.txt`（附带可选的 `silero_vad.onnx`）。
 
 ---
 
@@ -84,10 +91,10 @@ python3 -m venv .venv
 ### 命令行转写与生成课程数据
 
 ```sh
-# 1) 使用 Qwen3-ASR 转写音频并生成 SRT（默认 2 线程、30 秒分段、768 KV、自动识别语言）
+# 1) 使用 SenseVoice Small INT8 转写音频并生成 SRT（默认 2 线程、开启标点/ITN、30 秒分段、自动识别语言）
 python3 asr/transcribe.py "听力.mp3" --srt --txt --output-dir web/data/transcript
 
-# 常用选项：热词 --hotwords "Rotterdam,Emily Carter"，指定语言 --language English（含中文报幕建议保持默认自动）
+# 常用选项：指定语言 --language en（zh/en/yue/ja/ko/auto，含中文报幕建议保持默认自动），关闭标点与数字规范化 --no-itn
 
 # 2) 从 SRT / JSONL 生成 web/data/lesson.js（自动剔除考试说明、按题号分组、去重两遍录音并生成挖空）
 python3 tools/build_lesson.py --audio "听力.mp3"
@@ -110,4 +117,4 @@ python3 tools/vendor.py
 ## 许可
 
 - 前端图标：Lucide（MIT）；界面组件：Material Web Components / Lit（Apache-2.0 / BSD-3-Clause）
-- 本地 ASR：Qwen3-ASR 与 sherpa-onnx（Apache-2.0）
+- 本地 ASR：SenseVoice（FunAudioLLM / Apache-2.0）与 sherpa-onnx（Apache-2.0）

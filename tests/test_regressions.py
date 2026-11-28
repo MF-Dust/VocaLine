@@ -39,6 +39,7 @@ with patch.dict(sys.modules, {"transcribe": asr}), patch.object(sys, "argv", ["w
     worker = load_module("asr_worker", "asr/worker.py")
 server = load_module("serve", "tools/serve.py")
 vendor = load_module("vendor", "tools/vendor.py")
+downloader = load_module("download_model", "asr/download_model.py")
 
 
 class TranscriptionTests(unittest.TestCase):
@@ -49,16 +50,49 @@ class TranscriptionTests(unittest.TestCase):
         args = self.args()
         self.assertEqual(args.inputs, ["test.wav"])
         self.assertEqual(args.language, "")  # Preserve Chinese exam cues.
-        self.assertEqual(args.max_total_len, 768)
+        self.assertTrue(args.use_itn)
         self.assertLessEqual(args.threads, 2)
 
     def test_invalid_parameters(self):
         for options in [("--threads", "0"), ("--vad-max-speech", "nan"),
                         ("--vad-min-duration", "-1"), ("--vad-threshold", "1"),
-                        ("--max-total-len", "128")]:
+                        ("--language", "fr")]:
             with self.subTest(options=options), contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit):
                     self.args(*options)
+
+    def test_build_sense_voice_recognizer_and_lang_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            model_dir = Path(tmp)
+            (model_dir / "model.int8.onnx").write_bytes(b"stub")
+            (model_dir / "tokens.txt").write_text("<blk> 0\n", encoding="utf-8")
+            fake_factory = types.SimpleNamespace(from_sense_voice=lambda **kw: kw)
+            with patch.object(asr.sherpa_onnx, "OfflineRecognizer", fake_factory, create=True), \
+                 contextlib.redirect_stderr(io.StringIO()):
+                cfg = asr.build_recognizer(self.args("--model-dir", str(model_dir), "--language", "auto", "--no-itn"))
+        self.assertEqual(cfg["model"], str(model_dir / "model.int8.onnx"))
+        self.assertEqual(cfg["tokens"], str(model_dir / "tokens.txt"))
+        self.assertEqual(cfg["language"], "")
+        self.assertFalse(cfg["use_itn"])
+
+        class FakeStream:
+            result = types.SimpleNamespace(text="  Hello world.  ", lang="<|en|>")
+            def accept_waveform(self, sr, samples):
+                self.sr = sr
+
+        class FakeRec:
+            def create_stream(self):
+                return FakeStream()
+            def decode_stream(self, stream):
+                pass
+
+        out = asr.decode(FakeRec(), np.zeros(160, dtype=np.float32), 16000)
+        self.assertEqual(out, {"text": "Hello world.", "lang": "en"})
+
+    def test_download_sources_include_modelscope(self):
+        self.assertIn("modelscope.cn/models/", downloader.base_url("modelscope"))
+        self.assertIn("hf-mirror.com/", downloader.base_url("mirror"))
+        self.assertIn("huggingface.co/", downloader.base_url("hf"))
 
     def test_missing_vad_bounds_segments_without_losing_samples(self):
         rate = 44100

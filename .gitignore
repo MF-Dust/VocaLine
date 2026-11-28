@@ -2,6 +2,8 @@
 __pycache__/
 *.pyc
 asr/models/*.onnx
+asr/models/tokens.txt
+asr/models/*.part
 web/data/asr_jobs/
 web/audio/*.mp3
 web/audio/*.wav
